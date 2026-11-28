@@ -69,7 +69,8 @@ def _read_registry_name(font_path: Path) -> str:
     ext = font_path.suffix.lower()
 
     if ext in {".ttc", ".otc"}:
-        with TTCollection(str(font_path)) as collection:
+        # Close the input even if TTCollection fails while reading its header.
+        with font_path.open("rb") as stream, TTCollection(stream) as collection:
             names: list[str] = []
             seen: set[str] = set()
 

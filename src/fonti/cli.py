@@ -17,7 +17,7 @@ SystemScope = Annotated[
     bool,
     typer.Option("--system", help="Use system fonts instead of current-user fonts."),
 ]
-SOURCE_HELP = "Font file, directory (recursive), or direct HTTPS font or ZIP URL."
+SOURCE_HELP = "Font file, ZIP, directory (recursive), or direct HTTPS font or ZIP URL."
 
 
 @app.command("install")

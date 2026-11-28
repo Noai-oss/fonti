@@ -10,6 +10,7 @@ from fontTools.ttLib import TTFont, newTable
 
 from fonti import sources
 from fonti.__main__ import main
+from fonti.info import FailedScan, FontInfo, scan_fonts
 
 
 def font_bytes(name):
@@ -21,9 +22,27 @@ def font_bytes(name):
     return buffer.getvalue()
 
 
-def test_remote_info_reads_nested_fonts_and_prints_relative_names(
-    serve_download, font_zip, capsys
-):
+def test_scan_retains_valid_fonts_after_corrupt_file_and_cli_stops(tmp_path, capsys):
+    first, broken, last = (tmp_path / f"{letter}.ttf" for letter in "ABC")
+    first.write_bytes(font_bytes("First"))
+    broken.write_bytes(b"broken font")
+    last.write_bytes(font_bytes("Last"))
+
+    valid, failure, later = scan_fonts(tmp_path)
+    assert valid == FontInfo(first, "First (TrueType)", "TrueType")
+    assert isinstance(failure, FailedScan) and failure.path == broken
+    assert later == FontInfo(last, "Last (TrueType)", "TrueType")
+
+    assert main(["info", str(tmp_path)]) == 1
+    output = capsys.readouterr()
+    assert (
+        output.out
+        == f"{first}\n  Registry name: First (TrueType)\n  Kind: TrueType\n{broken}\n"
+    )
+    assert output.err == f"Error: {failure.error}\n"
+
+
+def test_zip_info_reads_nested_fonts_and_prints_relative_names(zip_source, capsys):
     files = {
         "nested/Regular.ttf": font_bytes("Demo Regular"),
         "Bold.otf": font_bytes("Demo Bold"),
@@ -31,8 +50,7 @@ def test_remote_info_reads_nested_fonts_and_prints_relative_names(
         "__MACOSX/._Bold.otf": b"Finder metadata",
         "nested/._Regular.ttf": b"\x00\x05\x16\x07",
     }
-    serve_download(font_zip(files))
-    assert main(["info", "https://fonts.example/family.zip"]) == 0
+    assert main(["info", zip_source(files)]) == 0
     lines = capsys.readouterr().out.splitlines()
     assert lines == [
         "Bold.otf",
@@ -42,6 +60,40 @@ def test_remote_info_reads_nested_fonts_and_prints_relative_names(
         "  Registry name: Demo Regular (TrueType)",
         "  Kind: TrueType",
     ]
+
+
+def test_local_zip_cleanup_preserves_archive_and_zip_named_folder(tmp_path, font_zip):
+    archive = tmp_path / "family.zip"
+    content = font_zip({"nested/Book.ttf": b"font"})
+    archive.write_bytes(content)
+    with sources.local_source(archive) as folder:
+        assert (folder / "nested/Book.ttf").read_bytes() == b"font"
+    assert not folder.exists()
+    assert archive.read_bytes() == content
+
+    directory = tmp_path / "folder.zip"
+    directory.mkdir()
+    with sources.local_source(directory) as folder:
+        assert folder == directory
+    assert directory.is_dir()
+
+
+@pytest.mark.parametrize("valid_zip", [False, True], ids=["malformed", "no-fonts"])
+def test_local_zip_cli_errors_clean_temp_directory(
+    tmp_path, monkeypatch, font_zip, valid_zip, capsys
+):
+    archive = tmp_path / "Family.zip"
+    archive.write_bytes(font_zip({"readme.txt": b"text"}) if valid_zip else b"bad ZIP")
+    monkeypatch.setattr(
+        sources,
+        "TemporaryDirectory",
+        lambda **kw: TemporaryDirectory(dir=tmp_path, **kw),
+    )
+    assert main(["info", str(archive)]) == 1
+    error = capsys.readouterr().err
+    assert archive.name in error
+    assert ("No supported fonts" if valid_zip else "Could not read font ZIP") in error
+    assert list(tmp_path.iterdir()) == [archive]
 
 
 @pytest.mark.parametrize(
@@ -136,6 +188,7 @@ def test_zip_compression_methods(serve_download, font_zip, capsys):
         ("font.ttf", {}, b"x" * 40, "size limit"),
         ("bad.zip", {}, b"bad archive", "font ZIP"),
         ("broken.ttf", {}, b"bad font", "font metadata"),
+        ("incomplete.otc", {}, b"ttcf\x00\x01", "font metadata"),
         ("CON.ttf", {}, b"x", "Invalid Windows filename"),
     ],
 )

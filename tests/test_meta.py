@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Self, cast
+from typing import BinaryIO, Self, cast
 
 import pytest
 from fontTools.ttLib import TTFont
@@ -131,21 +131,19 @@ def test_reg_name_reads_single_face_font(monkeypatch: pytest.MonkeyPatch) -> Non
 
 def test_reg_name_reads_collection_faces_and_deduplicates(
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     fonts = [
         FakeFont(FakeNameTable(full="Alpha")),
         FakeFont(FakeNameTable(full=" alpha ")),
         FakeFont(FakeNameTable(family="Beta", subfamily="Regular")),
     ]
-    calls: list[str] = []
+    font_path = tmp_path / "Collection.ttc"
+    font_path.touch()
 
-    def fake_collection(path: str) -> CollectionContext:
-        calls.append(path)
+    def fake_collection(stream: BinaryIO) -> CollectionContext:
+        assert stream.name == str(font_path)
         return CollectionContext(fonts)
 
     monkeypatch.setattr(meta_module, "TTCollection", fake_collection)
-
-    font_path = Path("Collection.ttc")
-
     assert meta_module.reg_name(font_path) == "Alpha & Beta Regular (TrueType)"
-    assert calls == [str(font_path.resolve())]

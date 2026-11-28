@@ -88,18 +88,17 @@ def test_install_from_url_preserves_order_and_reuses_local_conflict_rules(
     assert windows.broadcasts == [True, True]
 
 
-def test_install_release_zip_twice(windows, serve_download, font_zip, capsys):
+def test_install_release_zip_twice(windows, zip_source, capsys):
     names = [
         family + "-" + weight
         for family in ("Demo", "DemoMono")
         for weight in ("Light", "Regular", "Medium")
     ]
-    serve_download(font_zip({f"fonts/{name}.ttf": name.encode() for name in names}))
-    url = "https://fonts.example/releases/download/v1/family.zip"
-    assert main(["install", url]) == 0
+    source = zip_source({f"fonts/{name}.ttf": name.encode() for name in names})
+    assert main(["install", source]) == 0
     assert set(windows.values) == set(names)
     assert len(windows.activated) == 6
-    assert main(["install", url]) == 0
+    assert main(["install", source]) == 0
     assert capsys.readouterr().out.count("Already installed:") == 6
     assert windows.broadcasts == [True]
 
@@ -171,6 +170,31 @@ def test_batch_reports_empty_input_and_broadcasts_completed_fonts(
     assert main(["install", str(windows.source), str(empty)]) == 1
     assert str(empty) in capsys.readouterr().err
     assert windows.broadcasts == [True]
+
+
+def test_exact_file_batch_reports_progress_and_stops_at_conflict(windows, tmp_path):
+    repeat = tmp_path / "Already.ttf"
+    repeat.write_bytes(b"installed")
+    assert [r.status for r in installer.install_files([repeat])] == ["installed"]
+
+    conflict = tmp_path / "Conflict.ttf"
+    conflict.write_bytes(b"new contents")
+    destination = windows.target.with_name(conflict.name)
+    destination.write_bytes(b"original contents")
+    later = tmp_path / "Later.ttf"
+    later.write_bytes(b"not attempted")
+
+    results = list(installer.install_files([repeat, windows.source, conflict, later]))
+    assert [(r.path, r.status) for r in results] == [
+        (repeat, "skipped"),
+        (windows.source, "installed"),
+        (conflict, "failed"),
+    ]
+    assert "--replace" in results[-1].message
+    assert destination.read_bytes() == b"original contents"
+    assert set(windows.values) == {"Already", "Demo"}
+    assert not windows.target.with_name(later.name).exists()
+    assert windows.broadcasts == [True, True]
 
 
 def test_immediate_activation_failure_is_a_warning(windows, monkeypatch, capsys):

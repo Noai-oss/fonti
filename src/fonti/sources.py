@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import stat
 from collections.abc import Generator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from http.client import HTTPException
 from io import FileIO
 from pathlib import Path, PurePosixPath
@@ -157,19 +157,18 @@ def _extract_fonts(archive: Path, directory: Path) -> None:
 
 @contextmanager
 def local_source(source: str | Path) -> Generator[Path]:
-    """Keep a remote file or expanded font tree alive while its consumer runs."""
+    """Keep a local path, downloaded font, or extracted ZIP alive for its consumer."""
     if isinstance(source, str) and source.lower().startswith("http://"):
         raise ValueError("Use an HTTPS URL to download fonts.")
-    if not is_https(source):
-        yield Path(source)
-        return
-
-    with TemporaryDirectory(prefix="fonti-") as temp:
-        root = Path(temp).resolve()
-        downloaded = _download(source, root)
-        if downloaded.suffix.lower() == ".zip":
-            directory = root / "fonts"
-            _extract_fonts(downloaded, directory)
-            yield directory
+    with ExitStack() as resources:
+        if is_https(source):
+            downloads = resources.enter_context(TemporaryDirectory(prefix="fonti-"))
+            path = _download(source, Path(downloads).resolve())
         else:
-            yield downloaded
+            path = Path(source)
+        if path.suffix.lower() == ".zip" and path.is_file():
+            fonts = resources.enter_context(TemporaryDirectory(prefix="fonti-"))
+            directory = Path(fonts).resolve()
+            _extract_fonts(path, directory)
+            path = directory
+        yield path
