@@ -106,6 +106,19 @@ def test_installs_from_preview_and_releases_it_on_switch_and_close(
     assert broken.is_file()
 
 
+def test_unreadable_collection_in_zip_releases_preview_on_switch(tmp_path):
+    archive = tmp_path / "family.zip"
+    with ZipFile(archive, "w") as bundle:
+        bundle.writestr("Incomplete.ttc", b"ttcf\x00\x01")
+
+    with closing(Library()) as library:
+        preview = library.scan(archive)
+        assert "Cannot read font metadata" in preview["fonts"][0]["error"]
+        extracted = library.fonts[0].path.parent
+        library.scan(tmp_path)
+        assert not extracted.exists()
+
+
 @pytest.mark.parametrize(
     "url", ["http://example.org/font.zip", "C:/fonts", "https://", None]
 )

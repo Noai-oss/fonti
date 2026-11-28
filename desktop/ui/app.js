@@ -11,6 +11,8 @@ const urlForm = byId("url-form");
 const urlStatus = byId("url-status");
 const showUrl = byId("show-url");
 const sourceUrl = byId("source-url");
+// Pickers, downloads, and batch installs can outlast JadeView's default five-minute timer.
+const longOperation = {timeout: 2_147_483_647};
 let scanId;
 
 async function invoke(command, payload = {}, options) {
@@ -107,8 +109,7 @@ function openSource(command, loading, payload = {}, feedback = statusLine) {
   return run(async () => {
     const previous = feedback.textContent;
     feedback.textContent = loading;
-    // Native pickers and downloads can outlast JadeView's default five-minute timer.
-    const scan = await invoke(command, payload, {timeout: 2_147_483_647});
+    const scan = await invoke(command, payload, longOperation);
     if (scan === null) feedback.textContent = previous;
     else showScan(scan);
   }, feedback);
@@ -163,7 +164,7 @@ async function installSelected() {
     if (!row.querySelector("input").disabled) row.lastElementChild.textContent = "—";
   }
   try {
-    const batch = await invoke("install", {scanId, selected, replace: replace.checked});
+    const batch = await invoke("install", {scanId, selected, replace: replace.checked}, longOperation);
     showBatch(selected, batch);
   } finally {
     replace.checked = false;

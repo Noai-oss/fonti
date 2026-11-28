@@ -188,6 +188,7 @@ def test_zip_compression_methods(serve_download, font_zip, capsys):
         ("font.ttf", {}, b"x" * 40, "size limit"),
         ("bad.zip", {}, b"bad archive", "font ZIP"),
         ("broken.ttf", {}, b"bad font", "font metadata"),
+        ("incomplete.otc", {}, b"ttcf\x00\x01", "font metadata"),
         ("CON.ttf", {}, b"x", "Invalid Windows filename"),
     ],
 )
