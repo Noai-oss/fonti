@@ -1,6 +1,6 @@
 # Fonti
 
-Install and manage fonts on Windows. The desktop app lets you choose fonts from a local folder. The command-line interface (CLI) also accepts HTTPS links to fonts and ZIP archives. Both support `.ttf`, `.otf`, `.ttc`, and `.otc`.
+Install and manage fonts on Windows. Open a folder, a local ZIP, or a direct HTTPS link to a font or ZIP. The desktop app lets you select individual fonts. The Python CLI also accepts individual font paths and can install a whole font family in one command. Both support `.ttf`, `.otf`, `.ttc`, and `.otc`.
 
 ## Install the Python CLI
 
@@ -34,9 +34,11 @@ The build writes **`dist\Fonti.exe`**. It bundles Python, Fonti, and the verifie
 
 ### Install fonts from the window
 
-Double-click `Fonti.exe`, click **Choose folder**, then check the fonts you want and click **Install selected**. The app scans subfolders and installs your selection for the current account. It requires Microsoft Edge WebView2 Runtime. Current-user installation requires Windows 10 version 1809 or later.
+Double-click `Fonti.exe`. Use **Choose folder** for a directory, **Open ZIP** for a local archive, or **Open URL** for a direct HTTPS download such as a GitHub release asset. Check the fonts you want, then click **Install selected** to install them for your account.
 
-![Fonti scans a folder, installs the selected font, and skips it on a second install.](docs/desktop-demo.gif)
+Fonti keeps the downloaded or extracted files while you review and install them. Opening another source or closing the window releases those temporary files. The desktop app requires Microsoft Edge WebView2 Runtime. Current-user installation requires Windows 10 version 1809 or later.
+
+![Fonti opens the Meadow Sans ZIP, installs only Regular, and skips it on a second install.](docs/desktop-demo.gif)
 
 ## Development
 

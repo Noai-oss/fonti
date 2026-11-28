@@ -1,6 +1,6 @@
 # Fonti command-line guide
 
-Install the Python CLI with `uv tool install fonti`, then run these commands in PowerShell.
+Install the Python CLI with `uv tool install fonti`, then run these commands in PowerShell. To use the version in a checkout, run `uv run --locked fonti` in place of `fonti`.
 
 ## Install a font family from a release ZIP
 
@@ -35,6 +35,13 @@ fonti install .\fonts
 fonti install .\Regular.ttf .\Bold.ttf
 ```
 
+To try local ZIP support from this checkout, pass the archive path directly.
+
+```powershell
+uv run --locked fonti info .\Family.zip
+uv run --locked fonti install .\Family.zip
+```
+
 Both `info` and `install` accept direct HTTPS links to individual fonts or ZIP files. For a GitHub release, copy the asset's download link. You can mix local paths and URLs in one `install` command. Each command downloads its own temporary copy and cleans it up afterward.
 
 Downloads are limited to 256 MiB each. Fonti extracts stored or Deflate-compressed fonts from ZIP subdirectories and skips macOS metadata. A ZIP can contain up to 4,096 entries, 4 MiB of central directory metadata, and 512 MiB of expanded fonts. Font paths can be nested up to 64 directories deep.
@@ -48,7 +55,7 @@ fonti list --system
 
 You can rerun an install. Fonti skips identical, registered files and finishes registration if a previous run stopped after copying. Use `--replace` to overwrite a file with the same filename and different contents. If the font name already points to another file, use `list` to find the conflicting entry.
 
-Some releases bundle static and variable fonts that register under the same name. Use `info` to spot duplicate registry names. To pick a variant, extract the ZIP locally and pass the desired font files to `install`.
+Some releases bundle static and variable fonts that register under the same name. Use `info` to spot duplicate registry names. To pick a variant, open the ZIP in the desktop app and select individual files, or extract it locally and pass the desired files to `fonti install`.
 
 ## Inspecting and removing fonts
 
