@@ -7,6 +7,7 @@ const install = byId("install");
 const replace = byId("replace");
 const statusLine = byId("status");
 const sources = byId("sources");
+const refresh = byId("refresh");
 const urlForm = byId("url-form");
 const urlStatus = byId("url-status");
 const showUrl = byId("show-url");
@@ -14,6 +15,8 @@ const sourceUrl = byId("source-url");
 // Pickers, downloads, and batch installs can outlast JadeView's default five-minute timer.
 const longOperation = {timeout: 2_147_483_647};
 let scanId;
+let pendingRefresh;
+let refreshFeedbackTimer;
 
 async function invoke(command, payload = {}, options) {
   const reply = await window.jade.invoke(command, payload, options);
@@ -105,40 +108,91 @@ function showScan(scan) {
     + (unreadable ? " " + unreadable + " unreadable." : "");
 }
 
-function openSource(command, loading, payload = {}, feedback = statusLine) {
+function pickLocal(command) {
   return run(async () => {
-    const previous = feedback.textContent;
-    feedback.textContent = loading;
-    const scan = await invoke(command, payload, longOperation);
-    if (scan === null) feedback.textContent = previous;
-    else showScan(scan);
-  }, feedback);
+    if (!await invoke(command, {}, longOperation)) return;
+    const progress = byId("scan-progress");
+    const timer = setTimeout(() => { progress.textContent = "Scanning fonts…"; }, 200);
+    try {
+      showScan(await invoke("scan_picked", {}, longOperation));
+    } finally {
+      clearTimeout(timer);
+      progress.textContent = "";
+    }
+  }, {nativePicker: true});
 }
 
-async function refreshInstalled() {
+function renderInstalledRows(installed) {
+  const body = byId("installed");
+  if (body.rows.length === installed.length && installed.every((font, index) => {
+    const cells = body.rows[index].cells;
+    return cells[0].textContent === font.name && cells[1].textContent === font.filename;
+  })) return;
+
+  const rows = document.createDocumentFragment();
+  for (const font of installed) {
+    const row = document.createElement("tr");
+    row.insertCell().textContent = font.name;
+    row.insertCell().textContent = font.filename;
+    rows.append(row);
+  }
+  body.replaceChildren(rows);
+}
+
+async function updateInstalledList() {
   const empty = byId("installed-empty");
   const table = byId("installed-table");
   const count = byId("installed-count");
   try {
     const {installed} = await invoke("list");
-    const rows = document.createDocumentFragment();
-    for (const font of installed) {
-      const row = document.createElement("tr");
-      row.insertCell().textContent = font.name;
-      row.insertCell().textContent = font.filename;
-      rows.append(row);
-    }
-    byId("installed").replaceChildren(rows);
+    renderInstalledRows(installed);
     count.textContent = "(" + installed.length + ")";
+    count.style.visibility = "";
     table.hidden = installed.length === 0;
     empty.hidden = !table.hidden;
     empty.textContent = "No fonts installed for this user.";
+    return true;
   } catch (error) {
-    count.textContent = "";
+    // Keep the last count's space so a wrapped heading does not move the Retry button.
+    count.style.visibility = "hidden";
     table.hidden = true;
     empty.hidden = false;
     empty.textContent = "Could not read installed fonts. " + (error.message ?? error);
+    return false;
   }
+}
+
+function setRefreshFeedback(state) {
+  if (refresh.dataset.feedback === state) return;
+  refresh.dataset.feedback = state;
+  refresh.textContent = {idle: "Refresh", loading: "Refreshing…", done: "✓ Refreshed", error: "Retry"}[state];
+}
+
+function refreshInstalled(manual = false) {
+  if (pendingRefresh) {
+    if (manual && refresh.dataset.feedback === "idle") setRefreshFeedback("loading");
+    return pendingRefresh;
+  }
+
+  clearTimeout(refreshFeedbackTimer);
+  if (manual && refresh.dataset.feedback === "done") {
+    // Keep the previous confirmation visible if this repeat read finishes quickly.
+    refreshFeedbackTimer = setTimeout(() => setRefreshFeedback("loading"), 180);
+  } else {
+    setRefreshFeedback(manual ? "loading" : "idle");
+  }
+  refresh.setAttribute("aria-busy", "true");
+  pendingRefresh = updateInstalledList().then(ok => {
+    clearTimeout(refreshFeedbackTimer);
+    if (refresh.dataset.feedback !== "idle") {
+      setRefreshFeedback(ok ? "done" : "error");
+      if (ok) refreshFeedbackTimer = setTimeout(() => setRefreshFeedback("idle"), 2000);
+    }
+  }).finally(() => {
+    refresh.removeAttribute("aria-busy");
+    pendingRefresh = undefined;
+  });
+  return pendingRefresh;
 }
 
 function showBatch(selected, batch) {
@@ -168,21 +222,25 @@ async function installSelected() {
     showBatch(selected, batch);
   } finally {
     replace.checked = false;
+    // A read started before installation can still contain the old list.
+    await pendingRefresh;
     await refreshInstalled();
   }
 }
 
-async function run(task, feedback = statusLine) {
-  if (sources.disabled) return;
-  const refresh = byId("refresh"), selection = byId("selection");
+async function run(task, {feedback = statusLine, nativePicker = false} = {}) {
+  if (sources.disabled || sources.inert) return;
+  const selection = byId("selection");
   const focused = document.activeElement;
-  sources.disabled = refresh.disabled = selection.disabled = true;
+  // The native dialog is modal. Keep the background controls in place and in their normal colors.
+  const lock = nativePicker ? "inert" : "disabled";
+  sources[lock] = refresh[lock] = selection[lock] = true;
   try {
     await task();
   } catch (error) {
     feedback.textContent = String(error.message ?? error);
   } finally {
-    sources.disabled = refresh.disabled = selection.disabled = false;
+    sources[lock] = refresh[lock] = selection[lock] = false;
     if (document.activeElement === document.body) {
       const target = urlForm.hidden && urlForm.contains(focused) ? showUrl : focused;
       target.focus({preventScroll: true});
@@ -195,12 +253,15 @@ selectAll.addEventListener("change", () => {
   updateSelection();
 });
 fonts.addEventListener("change", updateSelection);
-byId("choose").addEventListener("click", () => openSource("pick_folder", "Opening folder…"));
-byId("choose-zip").addEventListener("click", () => openSource("pick_zip", "Opening ZIP…"));
+byId("choose").addEventListener("click", () => pickLocal("pick_folder"));
+byId("choose-zip").addEventListener("click", () => pickLocal("pick_zip"));
 showUrl.addEventListener("click", () => setUrlForm(urlForm.hidden));
 urlForm.addEventListener("submit", event => {
   event.preventDefault();
-  openSource("open_url", "Downloading and scanning fonts…", {url: sourceUrl.value}, urlStatus);
+  run(async () => {
+    urlStatus.textContent = "Downloading and scanning fonts…";
+    showScan(await invoke("open_url", {url: sourceUrl.value}, longOperation));
+  }, {feedback: urlStatus});
 });
 function cancelUrl() {
   setUrlForm(false);
@@ -221,5 +282,5 @@ function dismissOutside(event) {
 document.addEventListener("pointerdown", dismissOutside);
 document.addEventListener("focusin", dismissOutside);
 install.addEventListener("click", () => run(installSelected));
-byId("refresh").addEventListener("click", () => run(refreshInstalled));
-window.addEventListener("load", () => run(refreshInstalled));
+refresh.addEventListener("click", () => refreshInstalled(true));
+window.addEventListener("load", () => refreshInstalled());
