@@ -118,20 +118,30 @@ function openSource(command, loading, payload = {}, feedback = statusLine) {
   }, feedback);
 }
 
+function renderInstalledRows(installed) {
+  const body = byId("installed");
+  if (body.rows.length === installed.length && installed.every((font, index) => {
+    const cells = body.rows[index].cells;
+    return cells[0].textContent === font.name && cells[1].textContent === font.filename;
+  })) return;
+
+  const rows = document.createDocumentFragment();
+  for (const font of installed) {
+    const row = document.createElement("tr");
+    row.insertCell().textContent = font.name;
+    row.insertCell().textContent = font.filename;
+    rows.append(row);
+  }
+  body.replaceChildren(rows);
+}
+
 async function updateInstalledList() {
   const empty = byId("installed-empty");
   const table = byId("installed-table");
   const count = byId("installed-count");
   try {
     const {installed} = await invoke("list");
-    const rows = document.createDocumentFragment();
-    for (const font of installed) {
-      const row = document.createElement("tr");
-      row.insertCell().textContent = font.name;
-      row.insertCell().textContent = font.filename;
-      rows.append(row);
-    }
-    byId("installed").replaceChildren(rows);
+    renderInstalledRows(installed);
     count.textContent = "(" + installed.length + ")";
     table.hidden = installed.length === 0;
     empty.hidden = !table.hidden;
@@ -153,22 +163,29 @@ function setRefreshFeedback(state) {
 }
 
 function refreshInstalled(manual = false) {
-  if (manual || !pendingRefresh) {
-    clearTimeout(refreshFeedbackTimer);
+  if (pendingRefresh) {
+    if (manual && refresh.dataset.feedback === "idle") setRefreshFeedback("loading");
+    return pendingRefresh;
+  }
+
+  clearTimeout(refreshFeedbackTimer);
+  if (manual && refresh.dataset.feedback === "done") {
+    // Keep the previous confirmation visible if this repeat read finishes quickly.
+    refreshFeedbackTimer = setTimeout(() => setRefreshFeedback("loading"), 180);
+  } else {
     setRefreshFeedback(manual ? "loading" : "idle");
   }
-  if (!pendingRefresh) {
-    refresh.setAttribute("aria-busy", "true");
-    pendingRefresh = updateInstalledList().then(ok => {
-      if (refresh.dataset.feedback === "loading") {
-        setRefreshFeedback(ok ? "done" : "error");
-        if (ok) refreshFeedbackTimer = setTimeout(() => setRefreshFeedback("idle"), 2000);
-      }
-    }).finally(() => {
-      refresh.removeAttribute("aria-busy");
-      pendingRefresh = undefined;
-    });
-  }
+  refresh.setAttribute("aria-busy", "true");
+  pendingRefresh = updateInstalledList().then(ok => {
+    clearTimeout(refreshFeedbackTimer);
+    if (refresh.dataset.feedback !== "idle") {
+      setRefreshFeedback(ok ? "done" : "error");
+      if (ok) refreshFeedbackTimer = setTimeout(() => setRefreshFeedback("idle"), 2000);
+    }
+  }).finally(() => {
+    refresh.removeAttribute("aria-busy");
+    pendingRefresh = undefined;
+  });
   return pendingRefresh;
 }
 
