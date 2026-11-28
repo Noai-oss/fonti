@@ -16,6 +16,7 @@ const sourceUrl = byId("source-url");
 const longOperation = {timeout: 2_147_483_647};
 let scanId;
 let pendingRefresh;
+let refreshFeedbackTimer;
 
 async function invoke(command, payload = {}, options) {
   const reply = await window.jade.invoke(command, payload, options);
@@ -135,18 +136,35 @@ async function updateInstalledList() {
     table.hidden = installed.length === 0;
     empty.hidden = !table.hidden;
     empty.textContent = "No fonts installed for this user.";
+    return true;
   } catch (error) {
     count.textContent = "";
     table.hidden = true;
     empty.hidden = false;
     empty.textContent = "Could not read installed fonts. " + (error.message ?? error);
+    return false;
   }
 }
 
-function refreshInstalled() {
+function setRefreshFeedback(state) {
+  if (refresh.dataset.feedback === state) return;
+  refresh.dataset.feedback = state;
+  refresh.textContent = {idle: "Refresh", loading: "Refreshing…", done: "✓ Refreshed", error: "Retry"}[state];
+}
+
+function refreshInstalled(manual = false) {
+  if (manual || !pendingRefresh) {
+    clearTimeout(refreshFeedbackTimer);
+    setRefreshFeedback(manual ? "loading" : "idle");
+  }
   if (!pendingRefresh) {
     refresh.setAttribute("aria-busy", "true");
-    pendingRefresh = updateInstalledList().finally(() => {
+    pendingRefresh = updateInstalledList().then(ok => {
+      if (refresh.dataset.feedback === "loading") {
+        setRefreshFeedback(ok ? "done" : "error");
+        if (ok) refreshFeedbackTimer = setTimeout(() => setRefreshFeedback("idle"), 2000);
+      }
+    }).finally(() => {
       refresh.removeAttribute("aria-busy");
       pendingRefresh = undefined;
     });
@@ -236,5 +254,5 @@ function dismissOutside(event) {
 document.addEventListener("pointerdown", dismissOutside);
 document.addEventListener("focusin", dismissOutside);
 install.addEventListener("click", () => run(installSelected));
-refresh.addEventListener("click", refreshInstalled);
-window.addEventListener("load", refreshInstalled);
+refresh.addEventListener("click", () => refreshInstalled(true));
+window.addEventListener("load", () => refreshInstalled());

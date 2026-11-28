@@ -60,7 +60,9 @@ button:hover:enabled { background: #183f30; }
 button.secondary { border-color: var(--line); color: var(--ink); background: #fff; }
 button.secondary:hover:enabled { background: #edf1eb; }
 button:disabled { color: #5d6961; background: #e0e5df; cursor: default; }
+#refresh { min-inline-size: 8.75em; flex-shrink: 0; white-space: nowrap; }
 #refresh[aria-busy="true"]:enabled { cursor: progress; }
+#refresh[data-feedback="done"]:enabled { color: var(--green); background: #f0f6f1; border-color: #a5bcaa; }
 :focus-visible { outline: 2px solid #1766a0; outline-offset: 2px; }
 #status { margin: 10px 0 0; }
 #status:empty { display: none; }
