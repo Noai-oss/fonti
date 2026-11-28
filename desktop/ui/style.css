@@ -60,6 +60,7 @@ button:hover:enabled { background: #183f30; }
 button.secondary { border-color: var(--line); color: var(--ink); background: #fff; }
 button.secondary:hover:enabled { background: #edf1eb; }
 button:disabled { color: #5d6961; background: #e0e5df; cursor: default; }
+#refresh[aria-busy="true"]:enabled { cursor: progress; }
 :focus-visible { outline: 2px solid #1766a0; outline-offset: 2px; }
 #status { margin: 10px 0 0; }
 #status:empty { display: none; }

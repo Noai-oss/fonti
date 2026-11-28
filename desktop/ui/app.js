@@ -7,6 +7,7 @@ const install = byId("install");
 const replace = byId("replace");
 const statusLine = byId("status");
 const sources = byId("sources");
+const refresh = byId("refresh");
 const urlForm = byId("url-form");
 const urlStatus = byId("url-status");
 const showUrl = byId("show-url");
@@ -14,6 +15,7 @@ const sourceUrl = byId("source-url");
 // Pickers, downloads, and batch installs can outlast JadeView's default five-minute timer.
 const longOperation = {timeout: 2_147_483_647};
 let scanId;
+let pendingRefresh;
 
 async function invoke(command, payload = {}, options) {
   const reply = await window.jade.invoke(command, payload, options);
@@ -115,7 +117,7 @@ function openSource(command, loading, payload = {}, feedback = statusLine) {
   }, feedback);
 }
 
-async function refreshInstalled() {
+async function updateInstalledList() {
   const empty = byId("installed-empty");
   const table = byId("installed-table");
   const count = byId("installed-count");
@@ -139,6 +141,17 @@ async function refreshInstalled() {
     empty.hidden = false;
     empty.textContent = "Could not read installed fonts. " + (error.message ?? error);
   }
+}
+
+function refreshInstalled() {
+  if (!pendingRefresh) {
+    refresh.setAttribute("aria-busy", "true");
+    pendingRefresh = updateInstalledList().finally(() => {
+      refresh.removeAttribute("aria-busy");
+      pendingRefresh = undefined;
+    });
+  }
+  return pendingRefresh;
 }
 
 function showBatch(selected, batch) {
@@ -168,13 +181,15 @@ async function installSelected() {
     showBatch(selected, batch);
   } finally {
     replace.checked = false;
+    // A read started before installation can still contain the old list.
+    await pendingRefresh;
     await refreshInstalled();
   }
 }
 
 async function run(task, feedback = statusLine) {
   if (sources.disabled) return;
-  const refresh = byId("refresh"), selection = byId("selection");
+  const selection = byId("selection");
   const focused = document.activeElement;
   sources.disabled = refresh.disabled = selection.disabled = true;
   try {
@@ -221,5 +236,5 @@ function dismissOutside(event) {
 document.addEventListener("pointerdown", dismissOutside);
 document.addEventListener("focusin", dismissOutside);
 install.addEventListener("click", () => run(installSelected));
-byId("refresh").addEventListener("click", () => run(refreshInstalled));
-window.addEventListener("load", () => run(refreshInstalled));
+refresh.addEventListener("click", refreshInstalled);
+window.addEventListener("load", refreshInstalled);
