@@ -1,6 +1,6 @@
 # Fonti command-line guide
 
-The examples use `fonti`, the command installed by `uv tool install fonti`. To run them from a checkout with the standalone build, substitute `.\dist\fonti-cli.exe` for `fonti`.
+Install the Python CLI with `uv tool install fonti`, then run these commands in PowerShell.
 
 ## Install a font family from a release ZIP
 
