@@ -108,14 +108,18 @@ function showScan(scan) {
     + (unreadable ? " " + unreadable + " unreadable." : "");
 }
 
-function openSource(command, loading, payload = {}, feedback = statusLine) {
+function pickLocal(command) {
   return run(async () => {
-    const previous = feedback.textContent;
-    feedback.textContent = loading;
-    const scan = await invoke(command, payload, longOperation);
-    if (scan === null) feedback.textContent = previous;
-    else showScan(scan);
-  }, feedback);
+    if (!await invoke(command, {}, longOperation)) return;
+    const progress = byId("scan-progress");
+    const timer = setTimeout(() => { progress.textContent = "Scanning fonts…"; }, 200);
+    try {
+      showScan(await invoke("scan_picked", {}, longOperation));
+    } finally {
+      clearTimeout(timer);
+      progress.textContent = "";
+    }
+  }, {nativePicker: true});
 }
 
 function renderInstalledRows(installed) {
@@ -222,17 +226,19 @@ async function installSelected() {
   }
 }
 
-async function run(task, feedback = statusLine) {
-  if (sources.disabled) return;
+async function run(task, {feedback = statusLine, nativePicker = false} = {}) {
+  if (sources.disabled || sources.inert) return;
   const selection = byId("selection");
   const focused = document.activeElement;
-  sources.disabled = refresh.disabled = selection.disabled = true;
+  // The native dialog is modal. Keep the background controls in place and in their normal colors.
+  const lock = nativePicker ? "inert" : "disabled";
+  sources[lock] = refresh[lock] = selection[lock] = true;
   try {
     await task();
   } catch (error) {
     feedback.textContent = String(error.message ?? error);
   } finally {
-    sources.disabled = refresh.disabled = selection.disabled = false;
+    sources[lock] = refresh[lock] = selection[lock] = false;
     if (document.activeElement === document.body) {
       const target = urlForm.hidden && urlForm.contains(focused) ? showUrl : focused;
       target.focus({preventScroll: true});
@@ -245,12 +251,15 @@ selectAll.addEventListener("change", () => {
   updateSelection();
 });
 fonts.addEventListener("change", updateSelection);
-byId("choose").addEventListener("click", () => openSource("pick_folder", "Opening folder…"));
-byId("choose-zip").addEventListener("click", () => openSource("pick_zip", "Opening ZIP…"));
+byId("choose").addEventListener("click", () => pickLocal("pick_folder"));
+byId("choose-zip").addEventListener("click", () => pickLocal("pick_zip"));
 showUrl.addEventListener("click", () => setUrlForm(urlForm.hidden));
 urlForm.addEventListener("submit", event => {
   event.preventDefault();
-  openSource("open_url", "Downloading and scanning fonts…", {url: sourceUrl.value}, urlStatus);
+  run(async () => {
+    urlStatus.textContent = "Downloading and scanning fonts…";
+    showScan(await invoke("open_url", {url: sourceUrl.value}, longOperation));
+  }, {feedback: urlStatus});
 });
 function cancelUrl() {
   setUrlForm(false);

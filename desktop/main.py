@@ -21,11 +21,23 @@ class Library:
         self.fonts: tuple[FontInfo | FailedScan, ...] = ()
         self.scan_id = 0
         self._preview = ExitStack()
+        self._picked: Path | None = None
 
     def close(self):
         self._preview.close()
 
+    def pick_local(self, jade, window, *, archive: bool) -> bool:
+        self._picked = None
+        self._picked = choose_local_source(jade, window, archive=archive)
+        return self._picked is not None
+
+    def scan_picked(self):
+        if self._picked is None:
+            raise ValueError("Choose a folder or ZIP file before scanning.")
+        return self.scan(self._picked)
+
     def scan(self, source: str | Path):
+        self._picked = None
         # A failed replacement must leave the displayed selection usable.
         with ExitStack() as candidate:
             local = candidate.enter_context(local_source(source)).resolve(strict=True)
@@ -158,7 +170,7 @@ def native_error(jade, operation):
     return RuntimeError(f"{operation}: {message}" if message else operation)
 
 
-def choose_local_source(jade, window, *, archive: bool):
+def choose_local_source(jade, window, *, archive: bool) -> Path | None:
     params = FileDialog(
         window_id=window,
         title=b"Open a font ZIP" if archive else b"Choose a font folder",
@@ -245,13 +257,10 @@ def run(runtime: Path, ui: Path):
             raise native_error(jade, "Could not configure JadeView")
         settings.cors_allowed_origins = settings.postmessage_allowed_origins = origin
 
-        def pick(archive):
-            source = choose_local_source(jade, window, archive=archive)
-            return library.scan(source) if source is not None else None
-
         for name, action in (
-            ("pick_folder", lambda _: pick(False)),
-            ("pick_zip", lambda _: pick(True)),
+            ("pick_folder", lambda _: library.pick_local(jade, window, archive=False)),
+            ("pick_zip", lambda _: library.pick_local(jade, window, archive=True)),
+            ("scan_picked", lambda _: library.scan_picked()),
             ("open_url", library.open_url),
             ("list", installed_fonts),
             ("install", library.install),

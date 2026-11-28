@@ -9,6 +9,43 @@ from fonti.info import FailedScan, FontInfo
 from fonti.install import InstallResult
 
 
+def test_scan_consumes_only_the_native_picker_selection(tmp_path, mocker):
+    broken = tmp_path / "broken.zip"
+    broken.write_bytes(b"incomplete")
+    choose = mocker.patch("main.choose_local_source", side_effect=[tmp_path, broken])
+    with closing(Library()) as library:
+        assert library.pick_local(None, 7, archive=False) is True
+        choose.assert_called_once_with(None, 7, archive=False)
+        assert library.scan_id == 0
+        preview = library.scan_picked()
+        assert preview["source"] == str(tmp_path)
+        with pytest.raises(ValueError, match="Choose"):
+            library.scan_picked()
+
+        assert library.pick_local(None, 7, archive=True) is True
+        with pytest.raises(ValueError, match="broken.zip"):
+            library.scan_picked()
+        with pytest.raises(ValueError, match="Choose"):
+            library.scan_picked()
+        assert library.scan_id == preview["scanId"]
+
+
+@pytest.mark.parametrize("outcome", [None, OSError("picker failed")])
+def test_cancelled_or_failed_picker_clears_pending_choice(tmp_path, mocker, outcome):
+    mocker.patch("main.choose_local_source", side_effect=[tmp_path, outcome])
+    with closing(Library()) as library:
+        previous = library.scan(tmp_path)
+        assert library.pick_local(None, 7, archive=False) is True
+        if outcome is None:
+            assert library.pick_local(None, 7, archive=False) is False
+        else:
+            with pytest.raises(OSError, match="picker failed"):
+                library.pick_local(None, 7, archive=False)
+        with pytest.raises(ValueError, match="Choose"):
+            library.scan_picked()
+        assert library.scan_id == previous["scanId"]
+
+
 def test_selection_is_bound_to_displayed_scan(tmp_path, monkeypatch):
     good = FontInfo(tmp_path / "ok.ttf", "Example (TrueType)", "TrueType")
     bad = FailedScan(tmp_path / "broken.ttf", ValueError("Invalid font"))
