@@ -6,7 +6,7 @@ from typing import NamedTuple
 
 from fonti.meta import kind, reg_name
 from fonti.scan import find
-from fonti.sources import is_https, local_source
+from fonti.sources import local_source
 
 
 class FontInfo(NamedTuple):
@@ -34,12 +34,13 @@ def show_info(source: str | Path) -> None:
     any_found = False
 
     with local_source(source) as path:
+        # Downloads and ZIP members should be displayed relative to their staging area.
+        relative_root = None
+        if path != Path(source):
+            relative_root = path if path.is_dir() else path.parent
         for font in scan_fonts(path):
             any_found = True
-            label = font.path
-            if is_https(source):
-                label = font.path.relative_to(path if path.is_dir() else path.parent)
-            print(label)
+            print(font.path.relative_to(relative_root) if relative_root else font.path)
             if isinstance(font, FailedScan):
                 raise font.error
             print(f"  Registry name: {font.name}")

@@ -88,18 +88,17 @@ def test_install_from_url_preserves_order_and_reuses_local_conflict_rules(
     assert windows.broadcasts == [True, True]
 
 
-def test_install_release_zip_twice(windows, serve_download, font_zip, capsys):
+def test_install_release_zip_twice(windows, zip_source, capsys):
     names = [
         family + "-" + weight
         for family in ("Demo", "DemoMono")
         for weight in ("Light", "Regular", "Medium")
     ]
-    serve_download(font_zip({f"fonts/{name}.ttf": name.encode() for name in names}))
-    url = "https://fonts.example/releases/download/v1/family.zip"
-    assert main(["install", url]) == 0
+    source = zip_source({f"fonts/{name}.ttf": name.encode() for name in names})
+    assert main(["install", source]) == 0
     assert set(windows.values) == set(names)
     assert len(windows.activated) == 6
-    assert main(["install", url]) == 0
+    assert main(["install", source]) == 0
     assert capsys.readouterr().out.count("Already installed:") == 6
     assert windows.broadcasts == [True]
 

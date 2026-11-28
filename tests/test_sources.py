@@ -42,9 +42,7 @@ def test_scan_retains_valid_fonts_after_corrupt_file_and_cli_stops(tmp_path, cap
     assert output.err == f"Error: {failure.error}\n"
 
 
-def test_remote_info_reads_nested_fonts_and_prints_relative_names(
-    serve_download, font_zip, capsys
-):
+def test_zip_info_reads_nested_fonts_and_prints_relative_names(zip_source, capsys):
     files = {
         "nested/Regular.ttf": font_bytes("Demo Regular"),
         "Bold.otf": font_bytes("Demo Bold"),
@@ -52,8 +50,7 @@ def test_remote_info_reads_nested_fonts_and_prints_relative_names(
         "__MACOSX/._Bold.otf": b"Finder metadata",
         "nested/._Regular.ttf": b"\x00\x05\x16\x07",
     }
-    serve_download(font_zip(files))
-    assert main(["info", "https://fonts.example/family.zip"]) == 0
+    assert main(["info", zip_source(files)]) == 0
     lines = capsys.readouterr().out.splitlines()
     assert lines == [
         "Bold.otf",
@@ -63,6 +60,40 @@ def test_remote_info_reads_nested_fonts_and_prints_relative_names(
         "  Registry name: Demo Regular (TrueType)",
         "  Kind: TrueType",
     ]
+
+
+def test_local_zip_cleanup_preserves_archive_and_zip_named_folder(tmp_path, font_zip):
+    archive = tmp_path / "family.zip"
+    content = font_zip({"nested/Book.ttf": b"font"})
+    archive.write_bytes(content)
+    with sources.local_source(archive) as folder:
+        assert (folder / "nested/Book.ttf").read_bytes() == b"font"
+    assert not folder.exists()
+    assert archive.read_bytes() == content
+
+    directory = tmp_path / "folder.zip"
+    directory.mkdir()
+    with sources.local_source(directory) as folder:
+        assert folder == directory
+    assert directory.is_dir()
+
+
+@pytest.mark.parametrize("valid_zip", [False, True], ids=["malformed", "no-fonts"])
+def test_local_zip_cli_errors_clean_temp_directory(
+    tmp_path, monkeypatch, font_zip, valid_zip, capsys
+):
+    archive = tmp_path / "Family.zip"
+    archive.write_bytes(font_zip({"readme.txt": b"text"}) if valid_zip else b"bad ZIP")
+    monkeypatch.setattr(
+        sources,
+        "TemporaryDirectory",
+        lambda **kw: TemporaryDirectory(dir=tmp_path, **kw),
+    )
+    assert main(["info", str(archive)]) == 1
+    error = capsys.readouterr().err
+    assert archive.name in error
+    assert ("No supported fonts" if valid_zip else "Could not read font ZIP") in error
+    assert list(tmp_path.iterdir()) == [archive]
 
 
 @pytest.mark.parametrize(

@@ -33,3 +33,19 @@ def font_zip():
         return buffer.getvalue()
 
     return pack
+
+
+@pytest.fixture(params=["local", "https"])
+def zip_source(request, tmp_path, serve_download, font_zip):
+    """Expose one archive through either supported input method."""
+
+    def make(files):
+        content = font_zip(files)
+        if request.param == "https":
+            serve_download(content)
+            return "https://fonts.example/releases/download/v1/family.zip"
+        archive = tmp_path / "Font family.ZIP"
+        archive.write_bytes(content)
+        return str(archive)
+
+    return make

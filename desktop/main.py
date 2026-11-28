@@ -4,6 +4,7 @@ import ctypes as C
 import json
 import os
 import sys
+from contextlib import ExitStack
 from pathlib import Path
 from queue import SimpleQueue
 from threading import Event, Lock
@@ -12,34 +13,48 @@ from urllib.parse import urlsplit
 from fonti.info import FailedScan, FontInfo, scan_fonts
 from fonti.install import install_files
 from fonti.ls import find_installed_fonts
+from fonti.sources import is_https, local_source
 
 
 class Library:
     def __init__(self):
         self.fonts: tuple[FontInfo | FailedScan, ...] = ()
         self.scan_id = 0
+        self._preview = ExitStack()
 
-    def scan(self, directory: Path):
-        folder = directory.resolve(strict=True)
-        if not folder.is_dir():
-            raise ValueError(f"Please choose a folder: {folder}")
-        fonts = tuple(scan_fonts(folder))
-        rows = []
-        for font in fonts:
-            row = {"path": str(font.path.relative_to(folder))}
-            if isinstance(font, FailedScan):
-                row["error"] = str(font.error)
-            else:
-                row.update(kind=font.kind, name=font.name)
-            rows.append(row)
+    def close(self):
+        self._preview.close()
+
+    def scan(self, source: str | Path):
+        # A failed replacement must leave the displayed selection usable.
+        with ExitStack() as candidate:
+            local = candidate.enter_context(local_source(source)).resolve(strict=True)
+            base = local if local.is_dir() else local.parent
+            fonts = tuple(scan_fonts(local))
+            rows = []
+            for font in fonts:
+                row = {"path": str(font.path.relative_to(base))}
+                if isinstance(font, FailedScan):
+                    row["error"] = str(font.error)
+                else:
+                    row.update(kind=font.kind, name=font.name)
+                rows.append(row)
+            self._preview.close()
+            self._preview = candidate.pop_all()
         self.fonts = fonts
         self.scan_id += 1
-        return {"folder": str(folder), "fonts": rows, "scanId": self.scan_id}
+        return {"source": str(source), "fonts": rows, "scanId": self.scan_id}
+
+    def open_url(self, request):
+        url = request.get("url")
+        if not isinstance(url, str) or not is_https(url) or not urlsplit(url).hostname:
+            raise ValueError("Enter a direct HTTPS link to a font or ZIP file.")
+        return self.scan(url)
 
     def install(self, request):
         scan_id = request.get("scanId")
         if type(scan_id) is not int or scan_id != self.scan_id:
-            raise ValueError("The folder has changed. Choose the folder again.")
+            raise ValueError("The source has changed. Open it again before installing.")
         indexes = request.get("selected")
         replace = request.get("replace", False)
         if not isinstance(indexes, list) or not indexes or type(replace) is not bool:
@@ -143,17 +158,28 @@ def native_error(jade, operation):
     return RuntimeError(f"{operation}: {message}" if message else operation)
 
 
-def choose_directory(jade, window):
+def choose_local_source(jade, window, *, archive: bool):
     params = FileDialog(
-        window_id=window, title=b"Choose a font folder", properties=b"openDirectory"
+        window_id=window,
+        title=b"Open a font ZIP" if archive else b"Choose a font folder",
+        properties=b"openFile" if archive else b"openDirectory",
+        filters=b'[{"name":"ZIP archives","extensions":["zip"]}]' if archive else None,
     )
     pointer = jade.jade_dialog_show_open_dialog(C.byref(params))
     if not pointer:
-        raise native_error(jade, "Could not open the folder picker")
+        raise native_error(jade, "Could not open the picker")
     result = json.loads(read_text(jade, pointer))
     if result.get("error"):
         raise RuntimeError(result["error"])
-    return None if result["canceled"] else Path(result["filePaths"][0])
+    if result["canceled"]:
+        return None
+    path = Path(result["filePaths"][0])
+    if archive:
+        if path.suffix.lower() != ".zip" or not path.is_file():
+            raise ValueError("Choose a local ZIP file.")
+    elif not path.is_dir():
+        raise ValueError("Choose a local folder.")
+    return path
 
 
 def installed_fonts(_):
@@ -204,6 +230,8 @@ def run(runtime: Path, ui: Path):
     ):
         raise native_error(jade, "Could not start JadeView")
 
+    library = Library()
+    operations = Lock()
     try:
         notice = ready.get().decode()
         if not notice.startswith("{") or not json.loads(notice).get("ok"):
@@ -217,15 +245,14 @@ def run(runtime: Path, ui: Path):
             raise native_error(jade, "Could not configure JadeView")
         settings.cors_allowed_origins = settings.postmessage_allowed_origins = origin
 
-        library = Library()
-        operations = Lock()
-
-        def pick_folder(_):
-            folder = choose_directory(jade, window)
-            return library.scan(folder) if folder is not None else None
+        def pick(archive):
+            source = choose_local_source(jade, window, archive=archive)
+            return library.scan(source) if source is not None else None
 
         for name, action in (
-            ("pick_folder", pick_folder),
+            ("pick_folder", lambda _: pick(False)),
+            ("pick_zip", lambda _: pick(True)),
+            ("open_url", library.open_url),
             ("list", installed_fonts),
             ("install", library.install),
         ):
@@ -248,6 +275,8 @@ def run(runtime: Path, ui: Path):
         closed.wait()
     finally:
         jade.jadeview_exit()
+        with operations:
+            library.close()
 
 
 if __name__ == "__main__":

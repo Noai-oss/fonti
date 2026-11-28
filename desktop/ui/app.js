@@ -6,10 +6,14 @@ const selectAll = byId("select-all");
 const install = byId("install");
 const replace = byId("replace");
 const statusLine = byId("status");
+const sources = byId("sources");
+const urlForm = byId("url-form");
+const showUrl = byId("show-url");
+const sourceUrl = byId("source-url");
 let scanId;
 
-async function invoke(command, payload = {}) {
-  const reply = await window.jade.invoke(command, payload);
+async function invoke(command, payload = {}, options) {
+  const reply = await window.jade.invoke(command, payload, options);
   if (reply.error) throw new Error(reply.error);
   return reply.data;
 }
@@ -66,22 +70,35 @@ function fontRow(font, index) {
   return row;
 }
 
-async function chooseFolder() {
-  const scan = await invoke("pick_folder");
-  if (scan === null) return;
+function setUrlForm(open) {
+  urlForm.hidden = !open;
+  showUrl.setAttribute("aria-expanded", String(open));
+  if (!open) urlForm.reset();
+}
+
+async function openSource(command, loading, payload = {}) {
+  const previousStatus = statusLine.textContent;
+  statusLine.textContent = loading;
+  // Native pickers and downloads can outlast JadeView's default five-minute timer.
+  const scan = await invoke(command, payload, {timeout: 2_147_483_647});
+  if (scan === null) {
+    statusLine.textContent = previousStatus;
+    return;
+  }
   const rows = document.createDocumentFragment();
   scan.fonts.forEach((font, index) => rows.append(fontRow(font, index)));
   fonts.replaceChildren(rows);
   scanId = scan.scanId;
-  byId("folder").textContent = scan.folder;
-  byId("folder").hidden = false;
+  byId("source").textContent = scan.source;
+  byId("source").hidden = false;
   const empty = scan.fonts.length === 0;
   const unreadable = scan.fonts.filter(font => font.error).length;
   const available = scan.fonts.length - unreadable;
   byId("scan-table").hidden = empty;
   byId("controls").hidden = available === 0;
   byId("scan-empty").hidden = !empty;
-  byId("scan-empty").textContent = "No TTF, OTF, TTC or OTC files found in this folder.";
+  byId("scan-empty").textContent = "No TTF, OTF, TTC or OTC files found.";
+  setUrlForm(false);
   replace.checked = false;
   updateSelection();
   statusLine.textContent = available + (available === 1 ? " selectable font." : " selectable fonts.")
@@ -146,14 +163,20 @@ async function installSelected() {
 }
 
 async function run(task) {
-  const choose = byId("choose"), refresh = byId("refresh"), selection = byId("selection");
-  choose.disabled = refresh.disabled = selection.disabled = true;
+  if (sources.disabled) return;
+  const refresh = byId("refresh"), selection = byId("selection");
+  const focused = document.activeElement;
+  sources.disabled = refresh.disabled = selection.disabled = true;
   try {
     await task();
   } catch (error) {
     statusLine.textContent = String(error.message ?? error);
   } finally {
-    choose.disabled = refresh.disabled = selection.disabled = false;
+    sources.disabled = refresh.disabled = selection.disabled = false;
+    if (document.activeElement === document.body) {
+      const target = urlForm.hidden && urlForm.contains(focused) ? showUrl : focused;
+      target.focus({preventScroll: true});
+    }
   }
 }
 
@@ -162,7 +185,27 @@ selectAll.addEventListener("change", () => {
   updateSelection();
 });
 fonts.addEventListener("change", updateSelection);
-byId("choose").addEventListener("click", () => run(chooseFolder));
+byId("choose").addEventListener("click", () => run(() => openSource("pick_folder", "Opening folder…")));
+byId("choose-zip").addEventListener("click", () => run(() => openSource("pick_zip", "Opening ZIP…")));
+showUrl.addEventListener("click", () => {
+  setUrlForm(urlForm.hidden);
+  if (!urlForm.hidden) sourceUrl.focus();
+});
+urlForm.addEventListener("submit", event => {
+  event.preventDefault();
+  run(() => openSource("open_url", "Downloading and scanning fonts…", {url: sourceUrl.value}));
+});
+function cancelUrl() {
+  setUrlForm(false);
+  showUrl.focus();
+}
+byId("cancel-url").addEventListener("click", cancelUrl);
+urlForm.addEventListener("keydown", event => {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    cancelUrl();
+  }
+});
 install.addEventListener("click", () => run(installSelected));
 byId("refresh").addEventListener("click", () => run(refreshInstalled));
 window.addEventListener("load", () => run(refreshInstalled));

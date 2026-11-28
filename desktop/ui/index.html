@@ -14,18 +14,33 @@
         <h1>Fonti</h1>
         <p>Windows font installer</p>
       </div>
-      <button id="choose" type="button">Choose folder&hellip;</button>
+      <fieldset id="sources">
+        <legend class="sr-only">Open a font source</legend>
+        <div class="source-actions">
+          <button id="choose" type="button">Choose folder&hellip;</button>
+          <button id="choose-zip" class="secondary" type="button">Open ZIP&hellip;</button>
+          <button id="show-url" class="secondary" type="button" aria-expanded="false" aria-controls="url-form">Open URL&hellip;</button>
+        </div>
+        <form id="url-form" hidden>
+          <label for="source-url">HTTPS download URL</label>
+          <div class="url-actions">
+            <input id="source-url" type="url" required autocomplete="off" spellcheck="false" placeholder="https://example.com/fonts.zip">
+            <button id="load-url" type="submit">Open</button>
+            <button id="cancel-url" class="secondary" type="button">Cancel</button>
+          </div>
+        </form>
+      </fieldset>
     </header>
 
-    <section aria-labelledby="folder-heading">
-      <h2 id="folder-heading">Folder fonts</h2>
-      <p id="folder" class="path" hidden></p>
+    <section aria-labelledby="preview-heading">
+      <h2 id="preview-heading">Font preview</h2>
+      <p id="source" class="path" hidden></p>
       <fieldset id="selection">
         <legend class="sr-only">Fonts to install</legend>
         <div class="panel">
-          <p id="scan-empty" class="empty">Choose a folder to review its fonts, including fonts in subfolders.</p>
+          <p id="scan-empty" class="empty">Open a folder, a ZIP file, or a direct HTTPS link to review its fonts.</p>
           <div id="scan-table" class="table-wrap" hidden>
-            <table aria-label="Fonts in the selected folder">
+            <table aria-label="Fonts available to install">
               <thead>
                 <tr>
                   <th scope="col" class="check"><input id="select-all" type="checkbox" aria-label="Select all fonts"></th>
