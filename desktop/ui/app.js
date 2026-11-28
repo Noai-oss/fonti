@@ -8,6 +8,7 @@ const replace = byId("replace");
 const statusLine = byId("status");
 const sources = byId("sources");
 const urlForm = byId("url-form");
+const urlStatus = byId("url-status");
 const showUrl = byId("show-url");
 const sourceUrl = byId("source-url");
 let scanId;
@@ -73,18 +74,15 @@ function fontRow(font, index) {
 function setUrlForm(open) {
   urlForm.hidden = !open;
   showUrl.setAttribute("aria-expanded", String(open));
-  if (!open) urlForm.reset();
+  if (open) {
+    sourceUrl.focus({preventScroll: true});
+  } else {
+    urlForm.reset();
+    urlStatus.textContent = "";
+  }
 }
 
-async function openSource(command, loading, payload = {}) {
-  const previousStatus = statusLine.textContent;
-  statusLine.textContent = loading;
-  // Native pickers and downloads can outlast JadeView's default five-minute timer.
-  const scan = await invoke(command, payload, {timeout: 2_147_483_647});
-  if (scan === null) {
-    statusLine.textContent = previousStatus;
-    return;
-  }
+function showScan(scan) {
   const rows = document.createDocumentFragment();
   scan.fonts.forEach((font, index) => rows.append(fontRow(font, index)));
   fonts.replaceChildren(rows);
@@ -103,6 +101,17 @@ async function openSource(command, loading, payload = {}) {
   updateSelection();
   statusLine.textContent = available + (available === 1 ? " selectable font." : " selectable fonts.")
     + (unreadable ? " " + unreadable + " unreadable." : "");
+}
+
+function openSource(command, loading, payload = {}, feedback = statusLine) {
+  return run(async () => {
+    const previous = feedback.textContent;
+    feedback.textContent = loading;
+    // Native pickers and downloads can outlast JadeView's default five-minute timer.
+    const scan = await invoke(command, payload, {timeout: 2_147_483_647});
+    if (scan === null) feedback.textContent = previous;
+    else showScan(scan);
+  }, feedback);
 }
 
 async function refreshInstalled() {
@@ -162,7 +171,7 @@ async function installSelected() {
   }
 }
 
-async function run(task) {
+async function run(task, feedback = statusLine) {
   if (sources.disabled) return;
   const refresh = byId("refresh"), selection = byId("selection");
   const focused = document.activeElement;
@@ -170,7 +179,7 @@ async function run(task) {
   try {
     await task();
   } catch (error) {
-    statusLine.textContent = String(error.message ?? error);
+    feedback.textContent = String(error.message ?? error);
   } finally {
     sources.disabled = refresh.disabled = selection.disabled = false;
     if (document.activeElement === document.body) {
@@ -185,27 +194,31 @@ selectAll.addEventListener("change", () => {
   updateSelection();
 });
 fonts.addEventListener("change", updateSelection);
-byId("choose").addEventListener("click", () => run(() => openSource("pick_folder", "Opening folder…")));
-byId("choose-zip").addEventListener("click", () => run(() => openSource("pick_zip", "Opening ZIP…")));
-showUrl.addEventListener("click", () => {
-  setUrlForm(urlForm.hidden);
-  if (!urlForm.hidden) sourceUrl.focus();
-});
+byId("choose").addEventListener("click", () => openSource("pick_folder", "Opening folder…"));
+byId("choose-zip").addEventListener("click", () => openSource("pick_zip", "Opening ZIP…"));
+showUrl.addEventListener("click", () => setUrlForm(urlForm.hidden));
 urlForm.addEventListener("submit", event => {
   event.preventDefault();
-  run(() => openSource("open_url", "Downloading and scanning fonts…", {url: sourceUrl.value}));
+  openSource("open_url", "Downloading and scanning fonts…", {url: sourceUrl.value}, urlStatus);
 });
 function cancelUrl() {
   setUrlForm(false);
-  showUrl.focus();
+  showUrl.focus({preventScroll: true});
 }
 byId("cancel-url").addEventListener("click", cancelUrl);
-urlForm.addEventListener("keydown", event => {
-  if (event.key === "Escape") {
+sources.addEventListener("keydown", event => {
+  if (event.key === "Escape" && !urlForm.hidden && !sources.disabled) {
     event.preventDefault();
     cancelUrl();
   }
 });
+function dismissOutside(event) {
+  if (!urlForm.hidden && !sources.disabled && !urlForm.contains(event.target) && !showUrl.contains(event.target)) {
+    setUrlForm(false);
+  }
+}
+document.addEventListener("pointerdown", dismissOutside);
+document.addEventListener("focusin", dismissOutside);
 install.addEventListener("click", () => run(installSelected));
 byId("refresh").addEventListener("click", () => run(refreshInstalled));
 window.addEventListener("load", () => run(refreshInstalled));

@@ -23,8 +23,9 @@
         </div>
         <form id="url-form" hidden>
           <label for="source-url">HTTPS download URL</label>
+          <input id="source-url" type="url" required autocomplete="off" spellcheck="false" placeholder="https://example.com/fonts.zip">
+          <p id="url-status" role="status"></p>
           <div class="url-actions">
-            <input id="source-url" type="url" required autocomplete="off" spellcheck="false" placeholder="https://example.com/fonts.zip">
             <button id="load-url" type="submit">Open</button>
             <button id="cancel-url" class="secondary" type="button">Cancel</button>
           </div>
