@@ -147,12 +147,14 @@ async function updateInstalledList() {
     const {installed} = await invoke("list");
     renderInstalledRows(installed);
     count.textContent = "(" + installed.length + ")";
+    count.style.visibility = "";
     table.hidden = installed.length === 0;
     empty.hidden = !table.hidden;
     empty.textContent = "No fonts installed for this user.";
     return true;
   } catch (error) {
-    count.textContent = "";
+    // Keep the last count's space so a wrapped heading does not move the Retry button.
+    count.style.visibility = "hidden";
     table.hidden = true;
     empty.hidden = false;
     empty.textContent = "Could not read installed fonts. " + (error.message ?? error);
