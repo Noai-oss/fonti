@@ -1,16 +1,20 @@
 # Fonti
 
-Install and manage Windows fonts from PowerShell. Install a whole family in one command or choose individual files with `--select`. Fonti accepts files, folders, ZIP archives, and direct HTTPS links to fonts or ZIPs. Supported formats include `.ttf`, `.otf`, `.ttc`, and `.otc`.
+Fonti is a Windows command-line tool for installing, listing, and removing fonts. Install a whole family from a folder or ZIP archive, or [choose individual files](#choose-fonts-interactively) in the terminal.
 
-## Install the Python CLI
+Fonti supports `.ttf`, `.otf`, `.ttc`, and `.otc` files. It installs fonts for your account by default.
 
-The CLI is a Python package on PyPI and requires Python 3.13 or later. Install it with uv from PowerShell. [Install uv](https://docs.astral.sh/uv/getting-started/installation/)
+## Quick start
+
+Fonti requires Python 3.13 or later. Installing fonts for your account requires Windows 10 version 1809 or later.
+
+With [uv](https://docs.astral.sh/uv/getting-started/installation/) installed, run this command in PowerShell to install [Fonti from PyPI](https://pypi.org/project/fonti/).
 
 ```powershell
 uv tool install fonti
 ```
 
-Use `fonti` to inspect a font, install it for your account, and list installed fonts.
+Replace `.\Regular.ttf` with the path to your font. Preview the name Windows will use, install the font, then check that it appears in the list.
 
 ```powershell
 fonti info .\Regular.ttf
@@ -18,23 +22,23 @@ fonti install .\Regular.ttf
 fonti list
 ```
 
-## Choose fonts before installing
+## Choose fonts interactively
 
-From a Windows checkout, open a ZIP in the terminal picker with `-s` or `--select`.
+To choose files from a local ZIP, run the repository version from the project root. [Fonti 0.1.1](https://pypi.org/project/fonti/0.1.1/) only accepts ZIPs over HTTPS and does not include the picker.
 
 ```powershell
 uv run --locked fonti install --select .\Family.zip
 ```
 
-Move with **↑** and **↓**, press **Space** to toggle a file, or press **A** to select or clear all available files. **Enter** installs the checked files. **Esc** cancels. Fonti only asks for confirmation when `--replace` would overwrite an existing file. Without `--select`, installation runs without prompting.
+Use **↑** and **↓** to move, **Space** to check individual files, and **Enter** to install the checked files. Press **Esc** to cancel. You can also use `-s` as shorthand for `--select`.
 
-Current-user installation requires Windows 10 version 1809 or later. See the [CLI guide](docs/cli.md) for release ZIPs, conflict handling, removal, and exit codes.
+See the [CLI guide](docs/cli.md) for examples with download links, replacement rules, system-wide installation, and removal.
 
 ## Development
 
-Run the tests and check the CLI from a Windows checkout.
+Run the tests and inspect the install options from the repository root on Windows.
 
 ```powershell
 uv run --locked pytest
-uv run --locked fonti --help
+uv run --locked fonti install --help
 ```
