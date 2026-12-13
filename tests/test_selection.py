@@ -1,8 +1,9 @@
+import asyncio
 import sys
 from types import SimpleNamespace
 
 import pytest
-from prompt_toolkit.application import create_app_session
+from prompt_toolkit.application import Application, create_app_session
 from prompt_toolkit.input import create_pipe_input
 from prompt_toolkit.output import DummyOutput
 
@@ -46,17 +47,44 @@ def terminal(monkeypatch, tmp_path):
 
     output = DummyOutput()
     monkeypatch.setattr(selection, "create_output", lambda **kw: output)
+    frames = []
 
     def run(keys, *args):
+        steps = iter([keys] if isinstance(keys, str) else keys)
+
+        def after_render(app):
+            screen = app.renderer.last_rendered_screen
+            if screen is None or app.is_done:
+                return
+            rows = (
+                "".join(row[x].char for x in sorted(row))
+                for _, row in sorted(screen.data_buffer.items())
+            )
+            frames.append("\n".join(" ".join(row.split()) for row in rows))
+            # Wait for each screen update before sending the next group of keys.
+            if step := next(steps, None):
+                pipe.send_text(step)
+
+        def run_picker(app):
+            app.after_render += after_render
+            try:
+                return asyncio.run(asyncio.wait_for(app.run_async(), timeout=5))
+            except TimeoutError:
+                pytest.fail(f"Picker did not exit after {keys!r}")
+
+        monkeypatch.setattr(Application, "run", run_picker)
         for stream in (sys.stdin, sys.stdout, sys.stderr):
             monkeypatch.setattr(stream, "isatty", lambda: True)
         with create_pipe_input() as pipe, create_app_session(input=pipe, output=output):
-            # Stop a stalled prompt if the expected submission does not exit.
-            pipe.send_text(keys + CTRL_C)
             return main(["install", *map(str, args)])
 
     return SimpleNamespace(
-        run=run, calls=calls, target=target, installed=installed, scanned=scanned
+        run=run,
+        calls=calls,
+        target=target,
+        installed=installed,
+        scanned=scanned,
+        frames=frames,
     )
 
 
@@ -107,7 +135,7 @@ def test_toggle_all_and_clear(terminal, zip_source):
     assert terminal.calls == [(b"a", False, False)]
 
 
-def test_disabled_items_cannot_be_selected(terminal, zip_source, monkeypatch):
+def test_disabled_items_cannot_be_selected(terminal, zip_source):
     archive = zip_source(
         {
             "Already.ttf": b"same",
@@ -126,22 +154,16 @@ def test_disabled_items_cannot_be_selected(terminal, zip_source, monkeypatch):
         ]
     )
     (terminal.target / "Conflict.ttf").write_bytes(b"old")
-    choose = selection._choose
-
-    def check_status(choices, system):
-        assert [item.status for item in choices] == [
-            "Already installed",
-            "Invalid font",
-            "Conflict",
-            "",
-            "Conflict",
-        ]
-        assert "--replace" in choices[2].reason
-        assert "already points" in choices[4].reason
-        return choose(choices, system)
-
-    monkeypatch.setattr(selection, "_choose", check_status)
-    assert terminal.run("a" + UP + " " + ENTER, "-s", archive) == 0
+    keys = [UP, " " + DOWN * 2, " a" + ENTER]
+    assert terminal.run(keys, "-s", archive) == 0
+    menu = terminal.frames[0]
+    assert "[-] Already TTF Already installed" in menu
+    assert "[-] Broken.ttc TTC Invalid font" in menu
+    assert "[-] Conflict TTF Conflict" in menu
+    assert "[-] Other TTF Conflict" in menu
+    assert "[ ] Good OTF" in menu
+    assert any("--replace" in frame for frame in terminal.frames)
+    assert any("already points" in frame for frame in terminal.frames)
     assert terminal.calls == [(b"good", False, False)]
 
 
@@ -167,15 +189,20 @@ def test_duplicate_variants_must_be_resolved_before_writes(terminal, zip_source)
     assert terminal.calls == [(b"two", False, False)]
 
 
-def test_all_installed_exits_without_prompt(terminal, tmp_path, capsys):
-    source = tmp_path / "A.ttf"
-    source.touch()
-    same = terminal.target / source.name
-    same.touch()
-    terminal.installed.append(InstalledFont("A (TrueType)", same))
-    assert terminal.run("", source, "--select") == 0
-    assert "already installed" in capsys.readouterr().out
+def test_all_installed_exits_without_prompt(terminal, tmp_path, font_zip, capsys):
+    archive = tmp_path / "Family.zip"
+    files = {"Regular.ttf": b"regular", "Bold.ttf": b"bold"}
+    archive.write_bytes(font_zip(files))
+    for name, contents in files.items():
+        target = terminal.target / name
+        target.write_bytes(contents)
+        terminal.installed.append(InstalledFont(f"{target.stem} (TrueType)", target))
+
+    assert terminal.run("", archive, "--select") == 0
+    assert capsys.readouterr().out == "All fonts are already installed.\n"
+    assert not terminal.frames
     assert not terminal.calls
+    assert all(not path.exists() for path in terminal.scanned)
 
 
 def test_invalid_collection_exits_without_prompt(terminal, zip_source, capsys):

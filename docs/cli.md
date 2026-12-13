@@ -25,20 +25,27 @@ LXGW WenKai (TrueType)	LXGWWenKai-Regular.ttf
 
 Pass one or more font files, a folder, or a ZIP archive. Fonti scans folders recursively for font files. To include a ZIP inside a folder, pass the archive path explicitly. You can combine local paths and HTTPS links in one `install` command.
 
+These examples install all the fonts in each source. To choose a subset, [open the picker](#choose-individual-files) instead.
+
 ```powershell
 fonti install .\Regular.ttf .\Bold.ttf
 fonti install .\fonts
-fonti info .\Family.zip
-fonti install .\Family.zip
+fonti install .\Collection.zip
 ```
 
 ## Choose individual files
 
-Use `--select` or `-s` to choose which files to install from any combination of files, folders, ZIP archives, and HTTPS links. For example, if a ZIP contains static and variable fonts that share a Windows registry name, you can pick one variant.
+Use `--select` or `-s` with a source that contains fonts you haven't installed yet. For example, if a ZIP contains static and variable fonts that share a Windows registry name, you can pick one variant. Run `info` to preview the names without installing anything.
 
 ```powershell
+fonti info .\Family.zip
 fonti install --select .\Family.zip
-fonti install -s .\fonts .\MoreFonts.zip
+```
+
+You can also choose files from several sources in one session.
+
+```powershell
+fonti install -s .\DisplayFonts .\MoreFonts.zip
 ```
 
 The picker starts with nothing checked. The cursor (`>`) shows which file you're viewing. Only files marked `[x]` will be installed. The detail line shows the filename and its location. For multiple sources, the number next to the path matches the order of the arguments.
@@ -51,7 +58,9 @@ The picker starts with nothing checked. The cursor (`>`) shows which file you're
 | Enter | Install checked files in display order. If nothing is checked, the picker stays open. |
 | Esc / Ctrl+C | Cancel and exit with code `130`. |
 
-Rows marked `[-]` are unavailable. Fonti labels them **Already installed**, **Invalid font**, or **Conflict**. Move to an invalid or conflicting file to see the reason. If every file is already installed, Fonti exits successfully without opening the picker.
+Rows marked `[-]` are unavailable. Fonti labels them **Already installed**, **Invalid font**, or **Conflict**. Move to an invalid or conflicting file to see the reason.
+
+If you run the picker again after installing only some files, you can still choose from the remaining ones. If every file is already registered with identical contents, Fonti prints `All fonts are already installed.` and exits with code `0` without opening the picker.
 
 If two checked files have the same filename or registry name, uncheck one to continue. Fonti keeps downloaded and extracted files available until you finish or cancel.
 
