@@ -9,6 +9,7 @@ authors = [
 requires-python = ">=3.13"
 dependencies = [
     "fonttools>=4.62.1",
+    "prompt-toolkit>=3.0.52,<4",
     "pywin32>=311",
     "typer>=0.24.1",
 ]

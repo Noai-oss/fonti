@@ -30,9 +30,22 @@ def install_cmd(
             "--replace", help="Allow replacing different contents at the same filename."
         ),
     ] = False,
+    select: Annotated[
+        bool,
+        typer.Option(
+            "--select",
+            "-s",
+            help="Choose fonts interactively with the arrow keys and Space.",
+        ),
+    ] = False,
 ) -> None:
     """Install fonts from one or more paths or HTTPS URLs."""
-    install(paths, system=system, replace=replace)
+    if select:
+        from fonti.selection import install_selected
+
+        install_selected(paths, system=system, replace=replace)
+    else:
+        install(paths, system=system, replace=replace)
 
 
 @app.command("list")
