@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import ClassVar, Literal
 
-from fonti.ls import find_installed_fonts
+from fonti.ls import InstalledFont, find_installed_fonts
 from fonti.meta import reg_name
 from fonti.scan import find
 from fonti.sources import local_source
@@ -87,12 +87,30 @@ def activation_warning(target: Path) -> str:
         return f"Immediate activation failed for '{target}': {exc}. A restart may be required."
 
 
-def install_one(source: Path, *, system: bool, replace: bool) -> InstallResult:
-    name = reg_name(source)
-    target = get_font_install_dir(system) / source.name
+@dataclass(frozen=True)
+class InstallPlan:
+    registered: bool
+    shared: bool
+    identical: bool
+    overwrite: bool
+
+    @property
+    def skip(self) -> bool:
+        return self.identical and self.registered
+
+
+def check_install(
+    source: Path,
+    name: str,
+    target: Path,
+    installed: Iterable[InstalledFont],
+    *,
+    replace: bool,
+) -> InstallPlan:
+    """Use the same conflict rules for preview and the final write."""
     registered = False
     other_names = []
-    for font in find_installed_fonts(system):
+    for font in installed:
         if font.name.casefold() == name.casefold():
             if font.path != target:
                 raise ValueError(
@@ -104,8 +122,6 @@ def install_one(source: Path, *, system: bool, replace: bool) -> InstallResult:
 
     exists = target.exists()
     identical = exists and same_contents(source, target)
-    if identical and registered:
-        return InstallResult(source, name, "skipped")
     if exists and not identical and not replace:
         raise ValueError(
             f"Different contents at '{target}'. Use --replace to overwrite."
@@ -115,35 +131,55 @@ def install_one(source: Path, *, system: bool, replace: bool) -> InstallResult:
             f"'{target}' is registered as {', '.join(other_names)}. Remove the conflicting entries first."
         )
 
+    return InstallPlan(
+        registered, bool(other_names), identical, exists and not identical
+    )
+
+
+def install_one(source: Path, *, system: bool, replace: bool) -> InstallResult:
+    name = reg_name(source)
+    target = get_font_install_dir(system) / source.name
+    plan = check_install(
+        source, name, target, find_installed_fonts(system), replace=replace
+    )
+    if plan.skip:
+        return InstallResult(source, name, "skipped")
+
     with winreg.CreateKeyEx(
         get_registry_root(system), FONT_REGISTRY_PATH, 0, winreg.KEY_SET_VALUE
     ) as key:
-        if not identical:
+        if not plan.identical:
             target.parent.mkdir(parents=True, exist_ok=True)
-            copy_font(source, target, overwrite=exists, registered=registered)
-        if not registered:
+            copy_font(
+                source, target, overwrite=plan.overwrite, registered=plan.registered
+            )
+        if not plan.registered:
             winreg.SetValueEx(
                 key, name, 0, winreg.REG_SZ, get_registry_value_data(target, system)
             )
 
-    warning = "" if other_names else activation_warning(target)
+    warning = "" if plan.shared else activation_warning(target)
     return InstallResult(source, name, "installed", warning)
 
 
-def install_files(
-    files: Iterable[Path], *, system: bool = False, replace: bool = False
-) -> Generator[InstallResult | FailedInstall]:
-    """Install these exact files in order, stopping at the first failed result."""
+def check_environment(system: bool) -> None:
     if system and not is_admin():
         raise ValueError("Installing system fonts requires administrator privileges.")
     if not system and get_windows_build_number() < WIN10_1809_BUILD:
         raise ValueError("User fonts require Windows 10 version 1809 or later.")
 
+
+def install_files(
+    files: Iterable[Path], *, system: bool = False, replace: bool | set[Path] = False
+) -> Generator[InstallResult | FailedInstall]:
+    """Install in order. Interactive callers authorize only confirmed replacements."""
+    check_environment(system)
     changed = False
     try:
         for source in files:
             try:
-                result = install_one(source, system=system, replace=replace)
+                overwrite = replace if isinstance(replace, bool) else source in replace
+                result = install_one(source, system=system, replace=overwrite)
             except OSError as exc:
                 yield FailedInstall(
                     source, OSError(f"Could not install '{source}': {exc}")
@@ -171,12 +207,19 @@ def _source_files(paths: Sequence[str | Path]) -> Generator[Path]:
 
 
 def install(
-    paths: Sequence[str | Path], *, system: bool = False, replace: bool = False
+    paths: Sequence[str | Path],
+    *,
+    system: bool = False,
+    replace: bool = False,
 ) -> None:
-    with (
-        closing(_source_files(paths)) as files,
-        closing(install_files(files, system=system, replace=replace)) as results,
-    ):
+    with closing(_source_files(paths)) as files:
+        install_and_report(files, system=system, replace=replace)
+
+
+def install_and_report(
+    files: Iterable[Path], *, system: bool, replace: bool | set[Path]
+) -> None:
+    with closing(install_files(files, system=system, replace=replace)) as results:
         for result in results:
             if isinstance(result, FailedInstall):
                 raise result.error

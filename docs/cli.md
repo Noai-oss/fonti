@@ -55,7 +55,28 @@ fonti list --system
 
 You can rerun an install. Fonti skips identical, registered files and finishes registration if a previous run stopped after copying. Use `--replace` to overwrite a file with the same filename and different contents. If the font name already points to another file, use `list` to find the conflicting entry.
 
-Some releases bundle static and variable fonts that register under the same name. Use `info` to spot duplicate registry names. To pick a variant, open the ZIP in the desktop app and select individual files, or extract it locally and pass the desired files to `fonti install`.
+## Choosing files interactively
+
+Some releases bundle static and variable fonts that register under the same name. Use `--select` to choose one variant directly from the ZIP. You can also combine sources in one selection.
+
+```powershell
+uv run --locked fonti install --select .\Family.zip
+uv run --locked fonti install .\fonts "$url" -s
+```
+
+The picker starts with no files checked. Each row shows the font name and file format. Move the cursor to see the source number, file path, and any reason the file is unavailable. Downloads and extracted files stay available until the command finishes or you cancel.
+
+| Key | Action |
+| --- | --- |
+| ↑ / ↓ | Move the cursor without changing the selection. |
+| Space | Check or uncheck the current file. |
+| A | Select all available files, or clear them if all are checked. |
+| Enter | Install checked files in display order. With nothing checked, the picker stays open. |
+| Esc / Ctrl+C | Cancel the selection and exit with code `130`. |
+
+Rows marked `[-]` are unavailable. Fonti skips identical installed fonts and disables unreadable files and unresolved conflicts. If all files are already installed, it exits successfully without opening the picker. If two checked files would use the same filename or registry name, choose one before continuing.
+
+Use `--system` to review and install for all users. With `--replace`, files that would overwrite different contents are marked **Overwrite**. Press **Y** to approve those replacements or **N** or **Enter** to return to the list without writing anything. Fonti checks for conflicts again during installation.
 
 ## Inspecting and removing fonts
 
@@ -65,6 +86,7 @@ To uninstall a font, copy its exact filename or installed name from `list`. Quot
 
 ## Using Fonti in scripts
 
+- Omit `--select` for unattended installs. The picker requires a terminal for stdin, stdout, and stderr. Redirecting any of them with `--select` returns code `2` before Fonti opens the sources.
 - `install` exits with code `0` when every input was installed or already present. A conflict, an input with no supported fonts, or a write failure stops the batch and returns a nonzero code. The error goes to stderr, and earlier successful installs remain in place.
 - If Windows cannot activate a font immediately, Fonti reports a warning. The file and registration are in place, and a restart may be needed before apps can use it.
 - `list` returns exit code `0` and prints nothing when its search has no matches.

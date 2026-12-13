@@ -1,6 +1,6 @@
 # Fonti
 
-Install and manage fonts on Windows. Open a folder, a local ZIP, or a direct HTTPS link to a font or ZIP. The desktop app lets you select individual fonts. The Python CLI also accepts individual font paths and can install a whole font family in one command. Both support `.ttf`, `.otf`, `.ttc`, and `.otc`.
+Install and manage Windows fonts from PowerShell. Install a whole family in one command or choose individual files with `--select`. Fonti accepts files, folders, ZIP archives, and direct HTTPS links to fonts or ZIPs. Supported formats include `.ttf`, `.otf`, `.ttc`, and `.otc`.
 
 ## Install the Python CLI
 
@@ -18,27 +18,17 @@ fonti install .\Regular.ttf
 fonti list
 ```
 
-For release ZIPs, conflict handling, removal, and exit codes, see the [CLI guide](docs/cli.md).
+## Choose fonts before installing
 
-## Windows desktop app
-
-### Build the GUI executable
-
-On **x64 Windows**, run this in PowerShell from the repository root.
+From a Windows checkout, open a ZIP in the terminal picker with `-s` or `--select`.
 
 ```powershell
-uv run --locked --with pyinstaller==6.22.3 python desktop/build.py
+uv run --locked fonti install --select .\Family.zip
 ```
 
-The build writes **`dist\Fonti.exe`**. It bundles Python, Fonti, and the verified JadeView runtime. To use a local copy of the official Windows x64 SDK ZIP, append `--sdk-zip PATH`. [JadeView release](https://github.com/JadeViewDocs/JadeView/releases/tag/v3.0.0-beta.6)
+Move with **↑** and **↓**, press **Space** to toggle a file, or press **A** to select or clear all available files. **Enter** installs the checked files. **Esc** cancels. Fonti only asks for confirmation when `--replace` would overwrite an existing file. Without `--select`, installation runs without prompting.
 
-### Install fonts from the window
-
-Double-click `Fonti.exe`. Use **Choose folder** for a directory, **Open ZIP** for a local archive, or **Open URL** for a direct HTTPS download such as a GitHub release asset. Check the fonts you want, then click **Install selected** to install them for your account.
-
-Fonti keeps the downloaded or extracted files while you review and install them. Opening another source or closing the window releases those temporary files. The desktop app requires Microsoft Edge WebView2 Runtime. Current-user installation requires Windows 10 version 1809 or later.
-
-![Fonti opens the Meadow Sans ZIP, installs only Regular, and skips it on a second install.](docs/desktop-demo.gif)
+Current-user installation requires Windows 10 version 1809 or later. See the [CLI guide](docs/cli.md) for release ZIPs, conflict handling, removal, and exit codes.
 
 ## Development
 
