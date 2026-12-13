@@ -1,8 +1,8 @@
 # Fonti
 
-Fonti is a Windows command-line tool for installing, listing, and removing fonts. Install a whole family from a folder or ZIP archive, or [choose individual files](#choose-fonts-interactively) in the terminal.
+Fonti is a command-line tool for managing fonts on Windows. Install a whole font family in one command or choose individual files in the terminal.
 
-Fonti supports `.ttf`, `.otf`, `.ttc`, and `.otc` files. It installs fonts for your account by default.
+Fonti supports `.ttf`, `.otf`, `.ttc`, and `.otc` files. You can install fonts from local files, folders, ZIP archives, or direct HTTPS links to fonts and ZIPs.
 
 ## Quick start
 
@@ -14,7 +14,7 @@ With [uv](https://docs.astral.sh/uv/getting-started/installation/) installed, ru
 uv tool install fonti
 ```
 
-Replace `.\Regular.ttf` with the path to your font. Preview the name Windows will use, install the font, then check that it appears in the list.
+Replace `.\Regular.ttf` with the path to your font. Preview the name Windows will use, install the font for your account, then check that it appears in the list.
 
 ```powershell
 fonti info .\Regular.ttf
@@ -24,15 +24,15 @@ fonti list
 
 ## Choose fonts interactively
 
-To choose files from a local ZIP, run the repository version from the project root. [Fonti 0.1.1](https://pypi.org/project/fonti/0.1.1/) only accepts ZIPs over HTTPS and does not include the picker.
+Use `--select` (or `-s`) to pick the weights you want from a font family without unpacking the ZIP yourself.
 
 ```powershell
-uv run --locked fonti install --select .\Family.zip
+fonti install --select .\Family.zip
 ```
 
-Use **↑** and **↓** to move, **Space** to check individual files, and **Enter** to install the checked files. Press **Esc** to cancel. You can also use `-s` as shorthand for `--select`.
+Use **↑** and **↓** to move, **Space** to check individual files, and **Enter** to install the checked files. Press **Esc** to cancel.
 
-See the [CLI guide](docs/cli.md) for examples with download links, replacement rules, system-wide installation, and removal.
+See the [CLI guide](https://github.com/Noai-oss/fonti/blob/main/docs/cli.md) for download examples, replacement rules, system-wide installation, and removal.
 
 ## Development
 

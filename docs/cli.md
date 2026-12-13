@@ -1,9 +1,6 @@
 # Fonti command-line guide
 
-Run the examples in PowerShell on Windows.
-
-- Commands starting with `fonti` work with [Fonti 0.1.1](https://pypi.org/project/fonti/0.1.1/). Install Fonti from PyPI with `uv tool install fonti`.
-- Commands starting with `uv run --locked fonti` use the repository version. Run them from the project root to try local ZIP files and `--select`.
+Install Fonti with `uv tool install fonti`, then run the examples in PowerShell on Windows.
 
 ## Install a font family from a download link
 
@@ -31,17 +28,17 @@ Pass one or more font files, a folder, or a ZIP archive. Fonti scans folders rec
 ```powershell
 fonti install .\Regular.ttf .\Bold.ttf
 fonti install .\fonts
-uv run --locked fonti info .\Family.zip
-uv run --locked fonti install .\Family.zip
+fonti info .\Family.zip
+fonti install .\Family.zip
 ```
 
 ## Choose individual files
 
-Use `--select` or `-s` to review files before installing them. This is useful when a ZIP contains static and variable fonts that share a Windows registry name.
+Use `--select` or `-s` to choose which files to install from any combination of files, folders, ZIP archives, and HTTPS links. For example, if a ZIP contains static and variable fonts that share a Windows registry name, you can pick one variant.
 
 ```powershell
-uv run --locked fonti install --select .\Family.zip
-uv run --locked fonti install -s .\fonts .\MoreFonts.zip
+fonti install --select .\Family.zip
+fonti install -s .\fonts .\MoreFonts.zip
 ```
 
 The picker starts with nothing checked. The cursor (`>`) shows which file you're viewing. Only files marked `[x]` will be installed. The detail line shows the filename and its location. For multiple sources, the number next to the path matches the order of the arguments.
